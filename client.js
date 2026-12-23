@@ -20,7 +20,8 @@ window.__ModuleLoader__.load({
     const CARDS_STORE_KEY = 'dsh.bookmarks.cards.v1'
     const MIN_W = 280; const MIN_H = 120
     const clampSize = (w, h) => ({ w: Math.min(Math.max(MIN_W, Math.round(w)), window.innerWidth - 16), h: Math.min(Math.max(MIN_H, Math.round(h)), window.innerHeight - 16) })
-    const defaultSize = () => clampSize(Math.round(window.innerWidth / 4), Math.round(window.innerHeight / 4))
+    const defaultSize = () => clampSize(Math.round(window.innerWidth / 3), Math.round(window.innerHeight / 3))
+    const DEFAULT_SPLIT = 0.78
     const EXCERPT_PROMPT = 80
     const EXCERPT_ANSWER = 200
 
@@ -347,6 +348,27 @@ window.__ModuleLoader__.load({
     return {
       inject: ['slots', 'locale', 'sessions', 'uiWorkspace', 'configForms', 'connection'],
       apply(ctx) {
+        // Defaults changed: card 1/4 -> 1/3 of the window, note pane 32% -> 22%. Carry persisted
+        // records that still hold the old default rectangle / split over; custom values survive.
+        try {
+          const all = readCards()
+          const oldW = Math.round(window.innerWidth / 4)
+          const oldH = Math.round(window.innerHeight / 4)
+          const size = defaultSize()
+          let migrated = false
+          for (const saved of Object.values(all)) {
+            if (!saved || typeof saved !== 'object') continue
+            if (saved.w === oldW && saved.h === oldH) {
+              saved.w = size.w; saved.h = size.h
+              if (typeof saved.x === 'number') saved.x = Math.max(8, Math.min(saved.x, window.innerWidth - size.w - 8))
+              if (typeof saved.y === 'number') saved.y = Math.max(8, Math.min(saved.y, window.innerHeight - size.h - 8))
+              migrated = true
+            }
+            if (saved.splitFrac === undefined || saved.splitFrac === 0.68) { saved.splitFrac = DEFAULT_SPLIT; migrated = true }
+          }
+          if (migrated) localStorage.setItem(CARDS_STORE_KEY, JSON.stringify(all))
+        } catch { /* storage unavailable or malformed: built-in defaults apply on next open */ }
+
         ctx.effect(() => ctx.locale.register(NS, { zh, en }), 'bookmarks: dictionaries')
         const t = ctx.locale.bind(NS)
         ctx.effect(() => {
@@ -599,11 +621,13 @@ window.__ModuleLoader__.load({
           const pop = React.useSyncExternalStore(listPopSource.subscribe, listPopSource.getSnapshot, listPopSource.getSnapshot)
           if (!pop.open) return null
           const close = () => setListPop({ ...pop, open: false, pinned: false })
+          const pickCard = (item) => { openCard(item); if (!pop.pinned) close() }
+          const pickJump = (item) => { jump(item); if (!pop.pinned) close() }
           return h(Popover, { rect: pop.rect, onClose: close, className: 'cbm-popover-wide', dismissOnOutside: !pop.pinned },
             h('div', { className: 'cbm-pop-head' },
               h('div', { className: 'cbm-pop-title' }, t('section.title')),
               h(IconButton, { label: pop.pinned ? t('list.unpin') : t('list.pin'), active: pop.pinned, onClick: () => setListPop({ ...pop, pinned: !pop.pinned }) }, h(IconPin, { filled: pop.pinned }))),
-            h(SectionList, { sessionId: pop.sessionId, useBookmarks, openCard, jump: item => { jump(item); if (!pop.pinned) close() }, t }))
+            h(SectionList, { sessionId: pop.sessionId, useBookmarks, openCard: pickCard, jump: pickJump, t }))
         }
         ctx.slots.inject('shell.overlay', () => ctx.slots.register({
           name: 'shell.overlay', id: 'conversation-bookmarks.list', locale: NS,
@@ -638,7 +662,7 @@ window.__ModuleLoader__.load({
           const saved = useMemo(() => loadCardState(item.sessionId), [item.sessionId, item.id])
           const [pos, setPos] = useState(() => { const size = clampSize(saved.w ?? defaultSize().w, saved.h ?? defaultSize().h); return { x: Math.max(8, Math.min(saved.x ?? window.innerWidth - size.w - 24, window.innerWidth - size.w - 8)), y: Math.max(8, Math.min(saved.y ?? 80, window.innerHeight - size.h - 8)), ...size } })
           const [texts, setTexts] = useState('loading') // { prompt, answer } | 'loading' | 'failed' | 'missing'
-          const [splitFrac, setSplitFrac] = useState(() => { const f = saved.splitFrac; return typeof f === 'number' && f >= 0 && f <= 1 ? f : 0.68 })
+          const [splitFrac, setSplitFrac] = useState(() => { const f = saved.splitFrac; return typeof f === 'number' && f >= 0 && f <= 1 ? f : DEFAULT_SPLIT })
           const fracRef = useRef(splitFrac); fracRef.current = splitFrac
           const splitRef = useRef(null)
           const cardRef = useRef(null)
@@ -736,7 +760,7 @@ window.__ModuleLoader__.load({
                       h('div', { className: 'cbm-card-prompt' }, h(Markdown, { text: texts.prompt, renderFence: (lang, code) => h(FenceBlock, { sessionId: item.sessionId, lang, code }) })),
                       h('div', { className: 'cbm-card-label' }, t('card.answer')),
                       h(Markdown, { text: texts.answer, renderFence: (lang, code) => h(FenceBlock, { sessionId: item.sessionId, lang, code }) }))),
-              h('div', { className: 'cbm-splitter', role: 'separator', 'aria-orientation': 'vertical', 'aria-label': t('card.splitter'), 'aria-valuenow': Math.round(splitFrac * 100), title: t('card.splitter'), onPointerDown: onSplitDown, onDoubleClick: () => { setSplitFrac(0.68); saveCardState(item.sessionId, { itemId: item.id, splitFrac: 0.68 }) } }),
+              h('div', { className: 'cbm-splitter', role: 'separator', 'aria-orientation': 'vertical', 'aria-label': t('card.splitter'), 'aria-valuenow': Math.round(splitFrac * 100), title: t('card.splitter'), onPointerDown: onSplitDown, onDoubleClick: () => { setSplitFrac(DEFAULT_SPLIT); saveCardState(item.sessionId, { itemId: item.id, splitFrac: DEFAULT_SPLIT }) } }),
               h('div', { className: 'cbm-pane cbm-pane-note', style: { display: splitFrac === 1 ? 'none' : undefined } },
                 h(NotePane, { item, t, rename }))))
         }
