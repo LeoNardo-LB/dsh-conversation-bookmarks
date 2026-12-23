@@ -14,7 +14,8 @@ const { act } = require('react-dom/test-utils')
 let mod
 window.__ModuleLoader__ = { load(m) { mod = m } }
 eval(fs.readFileSync(process.argv[2], 'utf8'))
-const plugin = mod.factory((id) => { if (id === 'react') return React; throw new Error('unexpected ' + id) })
+const ReactDOM = require('react-dom')
+const plugin = mod.factory((id) => { if (id === 'react') return React; if (id === 'react-dom') return ReactDOM; if (id === '@deepseek-ai/dsh-client-ui-primitives/client') return {}; throw new Error('unexpected ' + id) })
 const regs = []
 const mk = (id) => ({ id, sessionId: 's' + id.slice(-1), sessionTitle: 'T' + id, userMessageId: 'u' + id, userSeq: 5, assistantMessageId: 'a' + id, assistantSeq: 6, turn: 2, promptExcerpt: 'q', answerExcerpt: 'a', note: '', createdAt: Date.now() })
 const item1 = mk('item1'); const item2 = mk('item2')

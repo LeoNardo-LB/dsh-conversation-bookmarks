@@ -1,7 +1,7 @@
 {
   "meta": {
     "title": "Conversation bookmarks",
-    "description": "Bookmark a reply in any session, add a note, and revisit it from the session panel, a draggable detail card, or the global Conversation bookmarks page in the left sidebar.",
+    "description": "Bookmark a reply and add a note; revisit it from the session list, a draggable detail card, or the global Bookmarks page. Markdown diagrams (Mermaid etc.) render inside the card.",
     "detail": "docs/DETAIL.md"
   }
 }

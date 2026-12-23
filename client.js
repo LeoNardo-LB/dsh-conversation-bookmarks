@@ -8,6 +8,9 @@ window.__ModuleLoader__.load({
   id: '@local/dsh-conversation-bookmarks',
   factory(require) {
     const React = require('react')
+    const ReactDOM = require('react-dom')
+    const primitives = require('@deepseek-ai/dsh-client-ui-primitives/client')
+    const useMarkdownDelegate = typeof primitives.useMarkdownDelegate === 'function' ? primitives.useMarkdownDelegate : () => ({})
     const { useCallback, useEffect, useMemo, useRef, useState } = React
     const h = React.createElement
 
@@ -126,6 +129,9 @@ window.__ModuleLoader__.load({
       '.cbm-md code{font-family:var(--ds-font-family-code,ui-monospace,monospace);font-size:12.5px;padding:1px 5px;border-radius:var(--dsw-radius-xs);background:var(--dsw-alias-bg-layer-2)}',
       '.cbm-md pre{margin:0 0 10px;padding:10px 12px;border-radius:var(--dsw-radius-sm);background:var(--dsw-alias-bg-layer-2);overflow:auto}.cbm-md pre code{padding:0;background:none;font-size:12.5px;line-height:18px}',
       '.cbm-md hr{border:0;border-top:0.5px solid var(--dsw-alias-border-l2);margin:12px 0}',
+      '.cbm-md-fence{margin:0 0 10px}',
+      '.cbm-fence-host{display:block}',
+      '.cbm-fence-host:empty{display:none}',
       '.cbm-md a{color:var(--dsw-alias-link);text-decoration:underline}.cbm-md table{border-collapse:collapse;margin:0 0 10px;font-size:13px}.cbm-md th,.cbm-md td{border:0.5px solid var(--dsw-alias-border-l2);padding:4px 8px;text-align:left}',
     ].join('\n')
 
@@ -225,13 +231,13 @@ window.__ModuleLoader__.load({
       if (link) return h('a', { key, href: link[2], target: '_blank', rel: 'noopener noreferrer' }, link[1])
       return part
     })
-    const Markdown = ({ text }) => {
+    const Markdown = ({ text, renderFence }) => {
       const blocks = useMemo(() => {
         const out = []; const lines = text.replace(/\r\n?/g, '\n').split('\n'); let i = 0
         const isList = (l) => /^\s*([-*+] |\d+\. )/.test(l)
         while (i < lines.length) {
           const line = lines[i]
-          if (/^```/.test(line)) { const code = []; i++; while (i < lines.length && !/^```/.test(lines[i])) code.push(lines[i++]); i++; out.push(['code', code.join('\n')]); continue }
+          if (/^```/.test(line)) { const info = line.slice(3).trim(); const lang = (info.split(/\s+/)[0] || '').toLowerCase(); const code = []; i++; while (i < lines.length && !/^```/.test(lines[i])) code.push(lines[i++]); i++; out.push(['code', code.join('\n'), lang]); continue }
           if (/^\s*$/.test(line)) { i++; continue }
           if (/^(-{3,}|\*{3,}|_{3,})\s*$/.test(line)) { out.push(['hr']); i++; continue }
           const heading = /^(#{1,6})\s+(.*)$/.exec(line)
@@ -252,9 +258,9 @@ window.__ModuleLoader__.load({
         }
         return out
       }, [text])
-      return h('div', { className: 'cbm-md' }, blocks.map(([kind, body], i) => {
+      return h('div', { className: 'cbm-md' }, blocks.map(([kind, body, lang], i) => {
         switch (kind) {
-          case 'code': return h('pre', { key: i }, h('code', null, body))
+          case 'code': return renderFence && lang ? h(React.Fragment, { key: i }, renderFence(lang, body)) : h('pre', { key: i }, h('code', null, body))
           case 'hr': return h('hr', { key: i })
           case 'quote': return h('blockquote', { key: i }, body.split('\n').map((l, j) => h('p', { key: j }, inline(l, j + '-'))))
           case 'ul': case 'ol': return h(kind, { key: i }, body.map((item, j) => h('li', { key: j }, inline(item, j + '-'))))
@@ -414,6 +420,55 @@ window.__ModuleLoader__.load({
         ctx.effect(() => ctx.sessions.list.subscribe(syncCardSession), 'bookmarks: per-session card state')
         syncCardSession()
 
+        // ---- Markdown fence bridge: reuse Chat's fence HOC layers (e.g. dsh-diagram-view's Mermaid) ----
+        // The HOC slot is owned by ChatView's conversation.view entry, so only its React subtree
+        // can render the layers. BookmarkAction sits in that subtree: one elected action per
+        // session portals delegate.renderCode(fence) into the card's own fence host element.
+        let fenceSeq = 0
+        const fenceHosts = new Map()
+        const fenceDelegates = new Map()
+        const fenceSubs = new Set()
+        let fenceVersion = 0
+        const fenceNotify = () => { fenceVersion++; for (const l of fenceSubs) l() }
+        const fenceStore = { getSnapshot: () => fenceVersion, subscribe(l) { fenceSubs.add(l); return () => fenceSubs.delete(l) } }
+        const fenceDelegateFor = (sessionId) => { const m = fenceDelegates.get(sessionId); return m && m.size ? m.values().next().value : undefined }
+        let bridgeVersion = 0
+        const bridgeSubs = new Set()
+        const bridgeClaims = new Map()
+        const bridgeNotify = () => { bridgeVersion++; for (const l of bridgeSubs) l() }
+        const bridgeStore = { getSnapshot: () => bridgeVersion, subscribe(l) { bridgeSubs.add(l); return () => bridgeSubs.delete(l) } }
+        const bridgeLeader = (sessionId) => { for (const [id, s] of bridgeClaims) if (s === sessionId) return id; return null }
+
+        const FenceBlock = ({ sessionId, lang, code }) => {
+          const idRef = useRef(null)
+          if (idRef.current === null) idRef.current = 'cbm-fence-' + (++fenceSeq)
+          const elRef = useRef(null)
+          React.useSyncExternalStore(fenceStore.subscribe, fenceStore.getSnapshot, fenceStore.getSnapshot)
+          useEffect(() => {
+            const entry = { id: idRef.current, sessionId, lang, code, elRef }
+            fenceHosts.set(entry.id, entry); fenceNotify()
+            return () => { fenceHosts.delete(entry.id); fenceNotify() }
+          }, [])
+          useEffect(() => {
+            const entry = fenceHosts.get(idRef.current)
+            if (entry) { entry.lang = lang; entry.code = code; fenceNotify() }
+          }, [lang, code])
+          return h('div', { className: 'cbm-md-fence' },
+            h('div', { ref: elRef, className: 'cbm-fence-host' }),
+            fenceDelegateFor(sessionId) ? null : h('pre', null, h('code', null, code)))
+        }
+        const FencePortal = ({ sessionId }) => {
+          React.useSyncExternalStore(fenceStore.subscribe, fenceStore.getSnapshot, fenceStore.getSnapshot)
+          const renderCode = fenceDelegateFor(sessionId)
+          if (typeof renderCode !== 'function' || typeof ReactDOM.createPortal !== 'function') return null
+          const nodes = []
+          for (const host of fenceHosts.values()) {
+            if (host.sessionId !== sessionId || !host.elRef.current) continue
+            nodes.push(ReactDOM.createPortal(renderCode({ lang: host.lang, code: host.code, streaming: false }), host.elRef.current, host.id))
+          }
+          return nodes.length ? h(React.Fragment, null, nodes) : null
+        }
+
         /** Find the Chat turn rail's own jump control for one turn (label follows the UI locale). */
         const findTurnJump = (turn) => {
           const label = new RegExp('(^|[^0-9])' + turn + '([^0-9]|$)')
@@ -451,6 +506,24 @@ window.__ModuleLoader__.load({
 
         // ================= 1. reply action row =================
         const BookmarkAction = ({ sessionId, messageId, useChat, useBookmarks, t }) => {
+          const mdDelegate = useMarkdownDelegate()
+          const renderCode = mdDelegate && mdDelegate.renderCode
+          React.useSyncExternalStore(bridgeStore.subscribe, bridgeStore.getSnapshot, bridgeStore.getSnapshot)
+          useEffect(() => {
+            bridgeClaims.set(messageId, sessionId); bridgeNotify()
+            return () => { if (bridgeClaims.get(messageId) === sessionId) { bridgeClaims.delete(messageId); bridgeNotify() } }
+          }, [messageId, sessionId])
+          useEffect(() => {
+            if (typeof renderCode !== 'function') return
+            let map = fenceDelegates.get(sessionId)
+            if (!map) { map = new Map(); fenceDelegates.set(sessionId, map) }
+            map.set(messageId, renderCode); fenceNotify()
+            return () => {
+              const current = fenceDelegates.get(sessionId)
+              if (current && current.get(messageId) === renderCode) { current.delete(messageId); if (!current.size) fenceDelegates.delete(sessionId); fenceNotify() }
+            }
+          }, [sessionId, messageId, renderCode])
+          const bridgeLeaderHere = bridgeLeader(sessionId) === messageId
           const cache = useRef({ key: undefined, snapshot: undefined, value: undefined })
           const found = useChat(snapshot => {
             const c = cache.current
@@ -477,7 +550,8 @@ window.__ModuleLoader__.load({
               h('button', { ref: button, type: 'button', className: 'cbm-action', 'aria-label': existing ? t('action.remove') : t('action.bookmark'), 'aria-pressed': !!existing, 'data-active': existing ? 'true' : undefined, 'data-action-ongoing': dialog ? '' : undefined, disabled: !found && !existing, onClick },
                 h(IconBookmark, { filled: !!existing }))),
             dialog?.kind === 'note' && h(NoteEditor, { key: 'note', rect: dialog.rect, title: t('note.label'), placeholder: t('note.placeholder'), saveLabel: t('note.save'), onSave: renameLatest, onClose: () => setDialog(null) }),
-            dialog?.kind === 'confirm' && h(Confirm, { rect: dialog.rect, text: t('action.removeConfirm'), confirmLabel: t('note.delete'), cancelLabel: t('note.cancel'), onConfirm: () => { remove(existing.id); setDialog(null) }, onClose: () => setDialog(null) }))
+            dialog?.kind === 'confirm' && h(Confirm, { rect: dialog.rect, text: t('action.removeConfirm'), confirmLabel: t('note.delete'), cancelLabel: t('note.cancel'), onConfirm: () => { remove(existing.id); setDialog(null) }, onClose: () => setDialog(null) }),
+            bridgeLeaderHere ? h(FencePortal, { sessionId }) : null)
         }
         ctx.slots.inject('conversation.chat.assistant-actions', () => ctx.slots.register({
           name: 'conversation.chat.assistant-actions', id: 'conversation-bookmarks', order: 30, locale: NS,
@@ -618,9 +692,9 @@ window.__ModuleLoader__.load({
                   : texts === 'failed' || texts === 'missing' ? h('div', { className: 'cbm-status' }, texts === 'missing' ? t('card.missing') : t('card.failed'))
                   : h(React.Fragment, null,
                       h('div', { className: 'cbm-card-label' }, t('card.prompt')),
-                      h('div', { className: 'cbm-card-prompt' }, h(Markdown, { text: texts.prompt })),
+                      h('div', { className: 'cbm-card-prompt' }, h(Markdown, { text: texts.prompt, renderFence: (lang, code) => h(FenceBlock, { sessionId: item.sessionId, lang, code }) })),
                       h('div', { className: 'cbm-card-label' }, t('card.answer')),
-                      h(Markdown, { text: texts.answer }))),
+                      h(Markdown, { text: texts.answer, renderFence: (lang, code) => h(FenceBlock, { sessionId: item.sessionId, lang, code }) }))),
               h('div', { className: 'cbm-splitter', role: 'separator', 'aria-orientation': 'vertical', 'aria-label': t('card.splitter'), 'aria-valuenow': Math.round(splitFrac * 100), title: t('card.splitter'), onPointerDown: onSplitDown, onDoubleClick: () => { setSplitFrac(0.68); saveCardState(item.sessionId, { itemId: item.id, splitFrac: 0.68 }) } }),
               h('div', { className: 'cbm-pane cbm-pane-note', style: { display: splitFrac === 1 ? 'none' : undefined } },
                 h(NotePane, { item, t, rename }))))

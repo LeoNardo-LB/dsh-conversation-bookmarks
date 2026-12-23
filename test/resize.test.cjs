@@ -21,22 +21,23 @@ const { act } = require('react-dom/test-utils')
 let mod
 window.__ModuleLoader__ = { load(m) { mod = m } }
 eval(fs.readFileSync(process.argv[2], 'utf8'))
-const plugin = mod.factory((id) => { if (id === 'react') return React; throw new Error('unexpected require ' + id) })
+const ReactDOM = require('react-dom')
+const plugin = mod.factory((id) => { if (id === 'react') return React; if (id === 'react-dom') return ReactDOM; if (id === '@deepseek-ai/dsh-client-ui-primitives/client') return {}; throw new Error('unexpected ' + id) })
 const regs = []
 const ctx = {
   effect(fn) { return fn() },
   locale: { register: () => () => {}, bind: () => (k) => k },
   slots: { inject(name, fn) { const out = fn(); if (out && typeof out[Symbol.iterator] === 'function') { for (const x of out) regs.push(x) } else if (out) regs.push(out) }, register(opts, Comp) { const r = { opts, Comp }; regs.push(r); return r } },
   configForms: { get: () => ({ getSnapshot: () => ({ status: 'ready', value: { items: [] } }), subscribe: () => () => {}, set: async () => true }) },
-  sessions: { list: { getSnapshot: () => ({ byId: {} }), subscribe: () => () => {} }, binding: () => undefined },
+  sessions: { list: { getSnapshot: () => ({ byId: { s1: { id: 's1', displayTitle: 'S1', retainedBy: { mainView: 1 } } } }), subscribe: () => () => {} }, binding: () => undefined },
   uiWorkspace: { openSession() {} },
   connection: { rpc: { call: async () => ({ ok: true, value: { text: 'x' } }) } },
 }
 plugin.apply(ctx)
 const fill = (c) => c
-const header = regs.find(r => r.opts.name === 'conversation.session.header.utilities')
-const overlay = regs.find(r => r.opts.name === 'shell.overlay')
-const face = header.opts.inject()
+const listEntry = regs.find(r => r.opts.name === 'shell.overlay' && r.opts.id === 'conversation-bookmarks.list')
+const overlay = regs.find(r => r.opts.name === 'shell.overlay' && r.opts.id === 'conversation-bookmarks.card')
+const face = listEntry.opts.inject()
 const item = { id: 'b1', sessionId: 's1', sessionTitle: 'T', userMessageId: 'u', userSeq: 5, assistantMessageId: 'a', assistantSeq: 6, turn: 2, promptExcerpt: 'q', answerExcerpt: 'a', note: 'n', createdAt: Date.now() }
 face.openCard(item)
 
