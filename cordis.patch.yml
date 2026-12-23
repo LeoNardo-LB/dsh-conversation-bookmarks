@@ -1,0 +1,4 @@
+- insert:
+    - id: conversation-bookmarks
+      name: '@local/dsh-conversation-bookmarks'
+      config: {}

@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "Conversation bookmarks",
+    "description": "Bookmark a reply in any session, add a note, and revisit it from the session panel, a draggable detail card, or the global Conversation bookmarks page in the left sidebar.",
+    "detail": "docs/DETAIL.md"
+  }
+}
