@@ -22,6 +22,8 @@ window.__ModuleLoader__.load({
     const clampSize = (w, h) => ({ w: Math.min(Math.max(MIN_W, Math.round(w)), window.innerWidth - 16), h: Math.min(Math.max(MIN_H, Math.round(h)), window.innerHeight - 16) })
     const defaultSize = () => clampSize(Math.round(window.innerWidth / 3), Math.round(window.innerHeight / 3))
     const DEFAULT_SPLIT = 0.78
+    const THUMB_SIZE = 60
+    const clampThumb = (x, y) => ({ x: Math.max(8, Math.min(x, window.innerWidth - THUMB_SIZE - 8)), y: Math.max(8, Math.min(y, window.innerHeight - THUMB_SIZE - 8)) })
     const EXCERPT_PROMPT = 80
     const EXCERPT_ANSWER = 200
 
@@ -30,7 +32,7 @@ window.__ModuleLoader__.load({
       'note.label': '已收藏，可添加备注', 'note.edit': '编辑备注', 'note.placeholder': '备注（可选）', 'note.save': '保存', 'note.delete': '删除', 'note.cancel': '取消',
       'section.title': '对话收藏', 'section.empty': '本会话还没有收藏',
       'item.jump': '定位到这一轮', 'item.card': '查看详情', 'item.edit': '编辑备注', 'item.remove': '删除收藏',
-      'card.title': '对话收藏', 'card.close': '关闭', 'card.prompt': '提问', 'card.answer': '回答', 'card.loading': '正在加载全文…', 'card.failed': '读取失败', 'card.missing': '原会话已不可用',
+      'card.title': '对话收藏', 'card.close': '关闭', 'card.thumb': '缩略图', 'card.prompt': '提问', 'card.answer': '回答', 'card.loading': '正在加载全文…', 'card.failed': '读取失败', 'card.missing': '原会话已不可用',
       'card.note': '备注', 'card.note.empty': '暂无备注', 'card.splitter': '拖动调整正文与备注的宽度（双击复位）', 'list.pin': '钉在最前', 'list.unpin': '取消钉住',
       'panel.title': '对话收藏', 'panel.empty': '还没有收藏。在 AI 回复下方点「收藏」即可。', 'panel.current': '当前会话', 'panel.untitled': '新会话',
       'row.bookmarked': '含 {count} 条收藏', 'save.failed': '保存失败，请重试', 'jump.failed': '没能定位到那一轮',
@@ -41,7 +43,7 @@ window.__ModuleLoader__.load({
       'note.label': 'Bookmarked. Add a note?', 'note.edit': 'Edit note', 'note.placeholder': 'Note (optional)', 'note.save': 'Save', 'note.delete': 'Delete', 'note.cancel': 'Cancel',
       'section.title': 'Bookmarks', 'section.empty': 'No bookmarks in this session yet',
       'item.jump': 'Jump to this turn', 'item.card': 'Open card', 'item.edit': 'Edit note', 'item.remove': 'Remove bookmark',
-      'card.title': 'Bookmark', 'card.close': 'Close', 'card.prompt': 'Prompt', 'card.answer': 'Answer', 'card.loading': 'Loading…', 'card.failed': 'Could not load', 'card.missing': 'Session no longer available',
+      'card.title': 'Bookmark', 'card.close': 'Close', 'card.thumb': 'Thumbnail', 'card.prompt': 'Prompt', 'card.answer': 'Answer', 'card.loading': 'Loading…', 'card.failed': 'Could not load', 'card.missing': 'Session no longer available',
       'card.note': 'Note', 'card.note.empty': 'No note yet', 'card.splitter': 'Drag to resize the answer and note panes (double-click to reset)', 'list.pin': 'Pin on top', 'list.unpin': 'Unpin',
       'panel.title': 'Bookmarks', 'panel.empty': 'No bookmarks yet. Click Bookmark under a reply.', 'panel.current': 'Current session', 'panel.untitled': 'New session',
       'row.bookmarked': '{count} bookmarks', 'save.failed': 'Could not save, try again', 'jump.failed': 'Could not jump to that turn',
@@ -110,6 +112,8 @@ window.__ModuleLoader__.load({
       '.cbm-pop-head{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:0 0 2px}',
       '.cbm-pop-head .cbm-pop-title{margin:0}',
       '.cbm-card:focus-visible{outline:var(--dsw-focus-ring-width) solid var(--dsw-focus-ring-color,var(--dsw-alias-state-business-primary));outline-offset:2px}',
+      '.cbm-card.cbm-thumb{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:5;min-width:0;min-height:0;max-width:none;max-height:none;padding:4px 5px;border-radius:10px;font-size:9px;line-height:10px;font-weight:600;text-align:left;overflow-wrap:anywhere;word-break:break-word;white-space:normal;cursor:grab;user-select:none;-webkit-user-select:none;touch-action:none;background:var(--dsw-alias-bg-layer-2)}',
+      '.cbm-card.cbm-thumb:active{cursor:grabbing}',
       '.cbm-notice{position:fixed;z-index:1100;left:50%;bottom:88px;transform:translateX(-50%);padding:6px 12px;border-radius:var(--dsw-radius-md);background:var(--dsw-alias-tooltip-bg);color:var(--dsw-alias-tooltip-label);font-size:13px;line-height:20px;pointer-events:none}',
       '.cbm-card-label{font-size:11px;line-height:16px;color:var(--dsw-alias-label-tertiary)}',
       '.cbm-card-note{padding:6px 12px;border-left:2px solid var(--dsw-alias-state-business-primary);background:var(--dsw-alias-bg-layer-2);border-radius:0 var(--dsw-radius-sm) var(--dsw-radius-sm) 0;font-size:13px;line-height:20px;white-space:pre-wrap;overflow-wrap:anywhere}',
@@ -148,6 +152,7 @@ window.__ModuleLoader__.load({
     const IconClose = () => Icon(null, h('path', { d: 'M4 4l8 8M12 4l-8 8' }))
     const IconChevron = ({ up }) => Icon(null, h('path', { d: up ? 'M4 10l4-4 4 4' : 'M4 6l4 4 4-4' }))
     const IconEdit = () => Icon(null, h('path', { d: 'M3 13h10M4 10.5 10.5 4l1.5 1.5L5.5 12H4z' }))
+    const IconThumb = () => Icon(null, h('rect', { x: 2, y: 2.5, width: 12, height: 11, rx: 2 }), h('rect', { x: 5.2, y: 5.7, width: 5.6, height: 4.6, rx: 1 }))
     const IconTrash = () => Icon(null, h('path', { d: 'M3 4.5h10M6.5 4.5v-1h3v1M4.5 4.5l.5 8h6l.5-8M6.5 7v3.5M9.5 7v3.5' }))
     const IconPanel = ({ size }) => h('svg', { viewBox: '0 0 24 24', width: size, height: size, fill: 'none', stroke: 'currentColor', strokeWidth: 1.8, strokeLinecap: 'round', strokeLinejoin: 'round', 'aria-hidden': true }, h('path', { d: IconBookmark.path }))
 
@@ -661,12 +666,15 @@ window.__ModuleLoader__.load({
         const CardView = ({ item, t }) => {
           const saved = useMemo(() => loadCardState(item.sessionId), [item.sessionId, item.id])
           const [pos, setPos] = useState(() => { const size = clampSize(saved.w ?? defaultSize().w, saved.h ?? defaultSize().h); return { x: Math.max(8, Math.min(saved.x ?? window.innerWidth - size.w - 24, window.innerWidth - size.w - 8)), y: Math.max(8, Math.min(saved.y ?? 80, window.innerHeight - size.h - 8)), ...size } })
+          const [mini, setMini] = useState(saved.mini === true)
+          const [miniPos, setMiniPos] = useState(() => clampThumb(typeof saved.minX === 'number' ? saved.minX : pos.x, typeof saved.minY === 'number' ? saved.minY : pos.y))
+          const hasMiniPos = useRef(typeof saved.minX === 'number' && typeof saved.minY === 'number')
           const [texts, setTexts] = useState('loading') // { prompt, answer } | 'loading' | 'failed' | 'missing'
           const [splitFrac, setSplitFrac] = useState(() => { const f = saved.splitFrac; return typeof f === 'number' && f >= 0 && f <= 1 ? f : DEFAULT_SPLIT })
           const fracRef = useRef(splitFrac); fracRef.current = splitFrac
           const splitRef = useRef(null)
           const cardRef = useRef(null)
-          useEffect(() => { cardRef.current?.focus() }, [])
+          useEffect(() => { cardRef.current?.focus() }, [mini])
           useEffect(() => {
             if (!item) return
             let alive = true
@@ -686,6 +694,25 @@ window.__ModuleLoader__.load({
             const startX = e.clientX, startY = e.clientY, origin = { ...posRef.current }
             const move = (ev) => setPos({ ...origin, x: Math.max(0, origin.x + ev.clientX - startX), y: Math.max(0, origin.y + ev.clientY - startY) })
             const up = () => { window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', up); persist() }
+            window.addEventListener('pointermove', move); window.addEventListener('pointerup', up)
+          }
+          const shrink = () => {
+            const next = hasMiniPos.current ? miniPos : clampThumb(posRef.current.x, posRef.current.y)
+            hasMiniPos.current = true
+            setMiniPos(next)
+            setMini(true)
+            saveCardState(item.sessionId, { itemId: item.id, mini: true, minX: next.x, minY: next.y, x: posRef.current.x, y: posRef.current.y, w: posRef.current.w, h: posRef.current.h })
+          }
+          const expand = () => { setMini(false); saveCardState(item.sessionId, { itemId: item.id, mini: false }) }
+          const onThumbPointerDown = (e) => {
+            if (e.button !== 0) return
+            const startX = e.clientX, startY = e.clientY, origin = { ...miniPos }
+            let last = origin
+            const move = (ev) => { last = clampThumb(origin.x + ev.clientX - startX, origin.y + ev.clientY - startY); setMiniPos(last) }
+            const up = () => {
+              window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', up)
+              saveCardState(item.sessionId, { itemId: item.id, mini: true, minX: last.x, minY: last.y })
+            }
             window.addEventListener('pointermove', move); window.addEventListener('pointerup', up)
           }
           const onResizeStart = (dir) => (e) => {
@@ -746,23 +773,41 @@ window.__ModuleLoader__.load({
             return () => { el.removeEventListener('click', onZoomTrigger, true); el.removeEventListener('dblclick', onZoomTrigger, true) }
           }, [])
           const close = () => { clearCardState(item.sessionId); setCard({ item: null, open: false }) }
-          return h('div', { key: item.id, ref: cardRef, className: 'cbm-card', role: 'region', 'aria-label': t('card.title'), tabIndex: -1, style: { left: pos.x, top: pos.y, width: pos.w, height: pos.h }, onKeyDown: e => { if (e.key === 'Escape' && !e.target.closest('input,textarea')) close() } },
-            h('div', { className: 'cbm-card-head', onPointerDown: onDragStart },
-              h('span', { className: 'cbm-card-head-title' }, [item.note || item.answerExcerpt || item.promptExcerpt || item.sessionTitle, '·', item.sessionTitle || t('panel.untitled'), '·', relativeTime(t, item.createdAt)].join(' ')),
-              h(IconButton, { label: t('card.close'), onClick: close }, h(IconClose))),
-            ...handles,
-            h('div', { className: 'cbm-split', ref: splitRef, style: { gridTemplateColumns: splitFrac === 0 ? '0px 7px minmax(0,1fr)' : splitFrac === 1 ? 'minmax(0,1fr) 7px 0px' : 'minmax(0,' + splitFrac + 'fr) 7px minmax(0,' + (1 - splitFrac) + 'fr)' } },
-              h('div', { className: 'cbm-pane cbm-pane-body', style: { display: splitFrac === 0 ? 'none' : undefined } },
-                texts === 'loading' ? h('div', { className: 'cbm-status' }, t('card.loading'))
-                  : texts === 'failed' || texts === 'missing' ? h('div', { className: 'cbm-status' }, texts === 'missing' ? t('card.missing') : t('card.failed'))
-                  : h(React.Fragment, null,
-                      h('div', { className: 'cbm-card-label' }, t('card.prompt')),
-                      h('div', { className: 'cbm-card-prompt' }, h(Markdown, { text: texts.prompt, renderFence: (lang, code) => h(FenceBlock, { sessionId: item.sessionId, lang, code }) })),
-                      h('div', { className: 'cbm-card-label' }, t('card.answer')),
-                      h(Markdown, { text: texts.answer, renderFence: (lang, code) => h(FenceBlock, { sessionId: item.sessionId, lang, code }) }))),
-              h('div', { className: 'cbm-splitter', role: 'separator', 'aria-orientation': 'vertical', 'aria-label': t('card.splitter'), 'aria-valuenow': Math.round(splitFrac * 100), title: t('card.splitter'), onPointerDown: onSplitDown, onDoubleClick: () => { setSplitFrac(DEFAULT_SPLIT); saveCardState(item.sessionId, { itemId: item.id, splitFrac: DEFAULT_SPLIT }) } }),
-              h('div', { className: 'cbm-pane cbm-pane-note', style: { display: splitFrac === 1 ? 'none' : undefined } },
-                h(NotePane, { item, t, rename }))))
+          const thumbText = excerpt(((item.note || '').trim() || (texts && typeof texts === 'object' ? texts.prompt : '') || item.promptExcerpt || item.sessionTitle || ''), 300)
+          const rootStyle = mini
+            ? { left: miniPos.x, top: miniPos.y, width: THUMB_SIZE, height: THUMB_SIZE, userSelect: 'none', WebkitUserSelect: 'none' }
+            : { left: pos.x, top: pos.y, width: pos.w, height: pos.h }
+          return h('div', {
+            key: item.id, ref: cardRef, className: mini ? 'cbm-card cbm-thumb' : 'cbm-card', role: mini ? 'button' : 'region',
+            'aria-label': mini ? t('card.thumb') : t('card.title'), tabIndex: -1, style: rootStyle,
+            onPointerDown: mini ? onThumbPointerDown : undefined,
+            onDoubleClick: mini ? expand : undefined,
+            onCopy: mini ? (e) => e.preventDefault() : undefined,
+            onCut: mini ? (e) => e.preventDefault() : undefined,
+            draggable: mini ? false : undefined,
+            onKeyDown: e => {
+              if (e.key === 'Escape' && (mini || !e.target.closest('input,textarea'))) close()
+              else if (mini && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); expand() }
+            },
+          },
+            mini ? h('span', null, thumbText) : h(React.Fragment, null,
+              h('div', { key: 'head', className: 'cbm-card-head', onPointerDown: onDragStart },
+                h('span', { className: 'cbm-card-head-title' }, [item.note || item.answerExcerpt || item.promptExcerpt || item.sessionTitle, '·', item.sessionTitle || t('panel.untitled'), '·', relativeTime(t, item.createdAt)].join(' ')),
+                h(IconButton, { label: t('card.thumb'), onClick: shrink }, h(IconThumb)),
+                h(IconButton, { label: t('card.close'), onClick: close }, h(IconClose))),
+              ...handles,
+              h('div', { key: 'split', className: 'cbm-split', ref: splitRef, style: { gridTemplateColumns: splitFrac === 0 ? '0px 7px minmax(0,1fr)' : splitFrac === 1 ? 'minmax(0,1fr) 7px 0px' : 'minmax(0,' + splitFrac + 'fr) 7px minmax(0,' + (1 - splitFrac) + 'fr)' } },
+                h('div', { className: 'cbm-pane cbm-pane-body', style: { display: splitFrac === 0 ? 'none' : undefined } },
+                  texts === 'loading' ? h('div', { className: 'cbm-status' }, t('card.loading'))
+                    : texts === 'failed' || texts === 'missing' ? h('div', { className: 'cbm-status' }, texts === 'missing' ? t('card.missing') : t('card.failed'))
+                    : h(React.Fragment, null,
+                        h('div', { className: 'cbm-card-label' }, t('card.prompt')),
+                        h('div', { className: 'cbm-card-prompt' }, h(Markdown, { text: texts.prompt, renderFence: (lang, code) => h(FenceBlock, { sessionId: item.sessionId, lang, code }) })),
+                        h('div', { className: 'cbm-card-label' }, t('card.answer')),
+                        h(Markdown, { text: texts.answer, renderFence: (lang, code) => h(FenceBlock, { sessionId: item.sessionId, lang, code }) }))),
+                h('div', { className: 'cbm-splitter', role: 'separator', 'aria-orientation': 'vertical', 'aria-label': t('card.splitter'), 'aria-valuenow': Math.round(splitFrac * 100), title: t('card.splitter'), onPointerDown: onSplitDown, onDoubleClick: () => { setSplitFrac(DEFAULT_SPLIT); saveCardState(item.sessionId, { itemId: item.id, splitFrac: DEFAULT_SPLIT }) } }),
+                h('div', { className: 'cbm-pane cbm-pane-note', style: { display: splitFrac === 1 ? 'none' : undefined } },
+                  h(NotePane, { item, t, rename })))))
         }
         const Notice = () => { const text = React.useSyncExternalStore(noticeSource.subscribe, noticeSource.getSnapshot, noticeSource.getSnapshot); return text ? h('div', { className: 'cbm-notice', role: 'status' }, text) : null }
         const Overlay = (props) => h(React.Fragment, null, h(Card, props), h(Notice))
