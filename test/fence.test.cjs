@@ -62,6 +62,34 @@ const ok = (n, c) => { if (!c) fails++; console.log((c ? 'PASS ' : 'FAIL ') + n)
   await act(async () => { await new Promise(r => setTimeout(r, 30)) })
   ok('without delegate: fallback code shown', !!document.querySelector('.cbm-md-fence pre code') && document.querySelector('.cbm-md-fence pre code').textContent.includes('graph TD'))
   ok('without delegate: portal gone', !document.querySelector('.fake-fence'))
+  // A diagram inside the card enlarges via diagram-view's root gallery. Opened from the
+  // card, that overlay must be pinned to the card rectangle and released again on close.
+  const diagramDelegate = { renderCode: () => React.createElement('div', { className: 'dsh-diagram-view-frame' },
+    React.createElement('div', { className: 'dsh-diagram-view-diagram' }, 'svg'),
+    React.createElement('button', { className: 'dsh-diagram-view-card-action' }, '⤢'),
+    React.createElement('button', { className: 'dsh-diagram-view-card-action' }, '🖼')) }
+  await act(async () => { setDel(diagramDelegate) })
+  await act(async () => { await new Promise(r => setTimeout(r, 30)) })
+  const card = document.querySelector('.cbm-card')
+  card.getBoundingClientRect = () => ({ top: 100, left: 200, width: 480, height: 255, right: 680, bottom: 355, x: 200, y: 100, toJSON() {} })
+  const docEl = document.documentElement
+  const galleryClass = 'cbm-gallery-in-card'
+  ok('gallery confinement not active initially', !docEl.classList.contains(galleryClass))
+  const diagram = document.querySelector('.dsh-diagram-view-diagram')
+  await act(async () => { diagram.dispatchEvent(new window.MouseEvent('dblclick', { bubbles: true })) })
+  ok('double-click diagram marks gallery confined to card', docEl.classList.contains(galleryClass))
+  ok('card rectangle copied to gallery CSS vars', docEl.style.getPropertyValue('--cbm-gallery-left') === '200px' && docEl.style.getPropertyValue('--cbm-gallery-top') === '100px' && docEl.style.getPropertyValue('--cbm-gallery-width') === '480px' && docEl.style.getPropertyValue('--cbm-gallery-height') === '255px')
+  const gal = document.createElement('div'); gal.className = 'dsh-diagram-view-gallery'; document.body.appendChild(gal)
+  await new Promise(r => setTimeout(r, 200))
+  ok('confinement stays while gallery is open', docEl.classList.contains(galleryClass))
+  gal.remove()
+  await new Promise(r => setTimeout(r, 30))
+  ok('confinement released after gallery closes', !docEl.classList.contains(galleryClass))
+  const galleryBtn = [...document.querySelectorAll('.dsh-diagram-view-card-action')].find(b => b.textContent === '⤢')
+  await act(async () => { galleryBtn.dispatchEvent(new window.MouseEvent('click', { bubbles: true })) })
+  ok('gallery button also marks card confinement', docEl.classList.contains(galleryClass))
+  await new Promise(r => setTimeout(r, 200))
+  ok('stale mark cleared when no gallery opens', !docEl.classList.contains(galleryClass))
   await act(async () => { r1.unmount(); r2.unmount() })
   console.log('fails:', fails)
   process.exit(fails ? 1 : 0)

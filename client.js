@@ -133,6 +133,8 @@ window.__ModuleLoader__.load({
       '.cbm-fence-host{display:block}',
       '.cbm-fence-host:empty{display:none}',
       '.cbm-md a{color:var(--dsw-alias-link);text-decoration:underline}.cbm-md table{border-collapse:collapse;margin:0 0 10px;font-size:13px}.cbm-md th,.cbm-md td{border:0.5px solid var(--dsw-alias-border-l2);padding:4px 8px;text-align:left}',
+      // Enlarging a diagram from the card keeps diagram-view's gallery, but pins that overlay to the card rect.
+      'html.cbm-gallery-in-card .dsh-diagram-view-gallery{position:fixed !important;top:var(--cbm-gallery-top) !important;left:var(--cbm-gallery-left) !important;right:auto !important;bottom:auto !important;width:var(--cbm-gallery-width) !important;height:var(--cbm-gallery-height) !important;border-radius:var(--dsw-radius-lg,12px) !important;overflow:hidden !important;box-shadow:0 12px 40px rgba(0,0,0,.32) !important;z-index:1100 !important}',
     ].join('\n')
 
     // ---------- icons (16px, stroke follows currentColor) ----------
@@ -420,6 +422,30 @@ window.__ModuleLoader__.load({
         ctx.effect(() => ctx.sessions.list.subscribe(syncCardSession), 'bookmarks: per-session card state')
         syncCardSession()
 
+        // The diagram plugin's gallery is a root overlay. When it is opened from a diagram inside
+        // the card (double-click, or its ⤢ button), pin that same overlay to the card's rectangle
+        // instead of letting it cover the main conversation.
+        const GALLERY_IN_CARD = 'cbm-gallery-in-card'
+        const confineGalleryToCard = (cardEl) => {
+          const rect = cardEl.getBoundingClientRect()
+          const style = document.documentElement.style
+          style.setProperty('--cbm-gallery-top', Math.round(rect.top) + 'px')
+          style.setProperty('--cbm-gallery-left', Math.round(rect.left) + 'px')
+          style.setProperty('--cbm-gallery-width', Math.round(rect.width) + 'px')
+          style.setProperty('--cbm-gallery-height', Math.round(rect.height) + 'px')
+          document.documentElement.classList.add(GALLERY_IN_CARD)
+          // A double-click/click that does not actually open the gallery must not leave the class behind.
+          setTimeout(() => { if (!document.querySelector('.dsh-diagram-view-gallery')) document.documentElement.classList.remove(GALLERY_IN_CARD) }, 150)
+        }
+        ctx.effect(() => {
+          const root = document.documentElement
+          const observer = new window.MutationObserver(() => {
+            if (root.classList.contains(GALLERY_IN_CARD) && !document.querySelector('.dsh-diagram-view-gallery')) root.classList.remove(GALLERY_IN_CARD)
+          })
+          observer.observe(document.body, { childList: true, subtree: true })
+          return () => { observer.disconnect(); root.classList.remove(GALLERY_IN_CARD) }
+        }, 'bookmarks: confine diagram gallery opened from card')
+
         // ---- Markdown fence bridge: reuse Chat's fence HOC layers (e.g. dsh-diagram-view's Mermaid) ----
         // The HOC slot is owned by ChatView's conversation.view entry, so only its React subtree
         // can render the layers. BookmarkAction sits in that subtree: one elected action per
@@ -680,6 +706,21 @@ window.__ModuleLoader__.load({
             window.addEventListener('pointermove', move); window.addEventListener('pointerup', up)
           }
 
+          useEffect(() => {
+            const el = cardRef.current
+            if (!el) return
+            const onZoomTrigger = (e) => {
+              const target = e.target
+              if (!target || typeof target.closest !== 'function') return
+              const frame = target.closest('.dsh-diagram-view-frame')
+              if (!frame || !el.contains(frame)) return
+              const galleryButton = e.type === 'click' && target.closest('.dsh-diagram-view-card-action')?.textContent === '⤢'
+              if (e.type === 'dblclick' || galleryButton) confineGalleryToCard(el)
+            }
+            el.addEventListener('click', onZoomTrigger, true)
+            el.addEventListener('dblclick', onZoomTrigger, true)
+            return () => { el.removeEventListener('click', onZoomTrigger, true); el.removeEventListener('dblclick', onZoomTrigger, true) }
+          }, [])
           const close = () => { clearCardState(item.sessionId); setCard({ item: null, open: false }) }
           return h('div', { key: item.id, ref: cardRef, className: 'cbm-card', role: 'region', 'aria-label': t('card.title'), tabIndex: -1, style: { left: pos.x, top: pos.y, width: pos.w, height: pos.h }, onKeyDown: e => { if (e.key === 'Escape' && !e.target.closest('input,textarea')) close() } },
             h('div', { className: 'cbm-card-head', onPointerDown: onDragStart },
