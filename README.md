@@ -2,6 +2,12 @@
 
 DeepSeek Harness 插件：收藏某一条 AI 回复（连同它对应的提问），添加备注，并快速定位回那一轮对话。
 
+![对话收藏插件预览](docs/promo/cover.png)
+
+缩略图模式演示：
+
+![卡片缩小为 60×60 缩略图](docs/promo/thumbnail-demo.gif)
+
 ## 功能
 
 - **回复操作行**：每条最终回复的操作行多一个书签按钮。点一下收藏，并弹出备注输入框（Enter 保存，Esc 关闭但保留收藏）；再点一次取消收藏（有备注会先确认）。
@@ -49,6 +55,10 @@ dsh plugin --profile desktop add github:LeoNardo-LB/dsh-conversation-bookmarks
 cd test
 node resize.test.cjs ../client.js
 ```
+
+## 社区
+
+本项目认可并感谢 [LINUX DO](https://linux.do) 社区。欢迎试用、提 Issue 或 PR。
 
 ## License
 

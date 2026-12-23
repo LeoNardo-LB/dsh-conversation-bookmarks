@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "对话收藏：收藏会话中的问答并添加备注",
+  "description": "DSH 对话收藏插件：收藏 AI 回复、写备注、定位回那一轮；每会话独立的可拖动详情卡片与 60×60 缩略图；卡片内可渲染 Mermaid 等 Markdown 围栏。",
   "exports": {
     ".": "./index.js",
     "./client": "./client.js",
@@ -40,5 +40,26 @@
   },
   "dependencies": {
     "@deepseek-ai/schemastery": "~3.20.1"
+  },
+  "license": "MIT",
+  "author": "LeoNardo-LB",
+  "keywords": [
+    "dsh-plugin",
+    "deepseek-harness",
+    "dsh",
+    "bookmarks",
+    "notes",
+    "mermaid",
+    "diagram",
+    "thumbnail",
+    "conversation"
+  ],
+  "homepage": "https://github.com/LeoNardo-LB/dsh-conversation-bookmarks#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/LeoNardo-LB/dsh-conversation-bookmarks.git"
+  },
+  "bugs": {
+    "url": "https://github.com/LeoNardo-LB/dsh-conversation-bookmarks/issues"
   }
 }
